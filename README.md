@@ -1,7 +1,5 @@
 # Energy cost predictor
 
-_Updated: 23 December 2026_
-
 A small [Streamlit](https://streamlit.io) app that estimates what heating and cooling a
 house costs per year. You enter the house, the heating system and your energy prices.
 Two XGBoost models predict the demand, and the app turns it into euros.
