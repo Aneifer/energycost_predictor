@@ -14,7 +14,7 @@ from predictor import (
     yearly_cost,
 )
 
-# Starting values; users can change all of them in the app. Sources: README.
+# Starting values that users can change. Sources: docs/model.md.
 HEATING_SYSTEMS = {
     "Heat pump": {"energy": "electricity", "efficiency": 3.4},
     "Gas boiler": {"energy": "gas", "efficiency": 0.9},
