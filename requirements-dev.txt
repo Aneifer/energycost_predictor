@@ -1,0 +1,6 @@
+-r requirements.txt
+jupyterlab
+plotly
+pytest
+seaborn
+ucimlrepo

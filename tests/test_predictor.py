@@ -1,5 +1,6 @@
 import pytest
 
+from evaluate import evaluate
 from predictor import (
     STOREY_HEIGHTS,
     building_shapes,
@@ -57,3 +58,9 @@ def test_yearly_cost():
 def test_yearly_cost_rejects_zero_efficiency():
     with pytest.raises(ValueError):
         yearly_cost(30, 100, 0, 0.40)
+
+
+def test_accuracy_on_unseen_rows():
+    for row in evaluate():
+        if row["check"].startswith("known"):
+            assert row["mape_percent"] < 3
