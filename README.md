@@ -1,44 +1,52 @@
-# Energy Efficiency Analysis for houses in a mediteranian climate with XGBoost and Streamlit
+# Energy cost predictor
 
-## Overview
-This project utilizes the Energy Efficiency dataset from the UCI Machine Learning Repository to analyze energy efficiency based on various building characteristics. 
+_Updated: 23 December 2026_
 
-Here you will [find the app on streamlit](https://energycostpredictor.streamlit.app/).
+A small [Streamlit](https://streamlit.io) app that estimates what heating and cooling a
+house costs per year. You enter the house, the heating system and your energy prices.
+Two XGBoost models predict the demand, and the app turns it into euros.
 
-The original study simulated 12 different building shapes in Ecotect, varying by surface area, overall height among other parameters. The dataset consists of 768 samples and 8 features, aiming to predict two real-valued responses: Heating Load (Y1) and Cooling Load (Y2).
+[Open the app](https://energycostpredictor.streamlit.app/)
 
-https://archive.ics.uci.edu/dataset/242/energy+efficiency
+The models learned from houses simulated in Athens. Use the app to compare designs, not to
+plan a budget. [Model, assumptions and limits](docs/model.md) has the details.
 
-## Project Goal
-The aim is to provide a predictive tool for homeowners or individuals planning to construct a house, enabling them to estimate energy costs based on specific house characteristics. 
+## Run it locally
 
-Features from the dataset have been consolidated, reworded and coded to provide a user-friendly experience with clear prompts.
-
-Users input data related to surface area, orientation, and other features to receive estimates for heating and cooling loads, essential for planning energy-efficient buildings.
-
-Once the forecasts have been made, the app will propose an approporiate HVAC (Heating, Ventilation and Air Conditioning) system to efficiently heat and cool the property.
-Also it will estimate the assumed energy costs
-
-## Approach
-1. Data Exploration: Initial examination of the dataset to understand its features and target variables.
-2. Model Development: Trained two XGBoost models to predict Heating Load (Y1) and Cooling Load (Y2), respectively.
-3. Feature Importance Analysis: Conducted analysis to identify significant features influencing energy efficiency, visualized through a feature importance bar chart.
-4. Serialization: Serialized the trained models into Pickle files for integration into a Streamlit application.
-5. Streamlit Application: Developed a user-friendly web application using Streamlit, allowing for interactive user input and prediction of energy costs.
-
-## Usage
-To use the application, ensure all required packages are installed as listed in requirements.txt. Run the Streamlit app locally by navigating to the app directory and executing:
-
-streamlit run app.py
-
-The web interface will guide you to input various house characteristics, and provide estimates for Heating and Cooling Loads based on the input data.
-
-## Requirements
-For the required Python packages, please refer to requirements.txt. Install these packages using:
+Needs Python 3.11 or newer.
 
 ```bash
+git clone https://github.com/Aneifer/energycost_predictor.git
+cd energycost_predictor
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+streamlit run energy_app.py
 ```
 
-## Acknowledgments
-Special thanks to the creators of the Energy Efficiency dataset at the UCI Machine Learning Repository for providing this valuable resource to the community.
+## Data
+
+The [Energy Efficiency dataset](https://archive.ics.uci.edu/dataset/242/energy+efficiency)
+has 768 simulated houses with 8 features and 2 targets, heating load (Y1) and cooling
+load (Y2). It comes from this study:
+
+> A. Tsanas, A. Xifara (2012): *Accurate quantitative estimation of energy performance of
+> residential buildings using statistical machine learning tools.* Energy and Buildings, 49.
+> ([PDF](https://tarjomefa.com/wp-content/uploads/2017/04/6453-English-TarjomeFa.pdf))
+
+A copy is in `data/energy_efficiency.csv`, so the app works without a download.
+License of the data: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+[doi.org/10.24432/C51307](https://doi.org/10.24432/C51307).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `energy_app.py` | The app |
+| `predictor.py` | Data, models and cost formula |
+| `evaluate.py` | Accuracy check |
+| `tests/` | Automated tests |
+| `docs/model.md` | Cost formula, accuracy and limits |
+| `notebooks/`, `utils.py` | Earlier experiments with both models |
+
+To run the tests: `pip install -r requirements-dev.txt`, then `pytest`.
