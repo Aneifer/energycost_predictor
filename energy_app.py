@@ -1,121 +1,196 @@
+import altair as alt
+import pandas as pd
 import streamlit as st
-import pickle
-import numpy as np
 
-heating_model = pickle.load(open("models/xgboost_regression_model1.pkl","rb"))
-cooling_model = pickle.load(open("models/model_cooling.pkl", "rb"))
+from predictor import (
+    ORIENTATIONS,
+    STOREY_HEIGHTS,
+    WINDOW_LAYOUTS,
+    WINDOW_SHARES,
+    building_shapes,
+    load_data,
+    predict_demand,
+    train_models,
+    yearly_cost,
+)
 
-
-#https://tarjomefa.com/wp-content/uploads/2017/04/6453-English-TarjomeFa.pdf
-#st.image("image.jpg")
-
-st.title("Predict the heating and cooling loads of your building!")
-
-st.write("This app predicts the heating and cooling loads and helps you find the right heating and cooling system.")
-
-X5 = st.selectbox("Number of floors", ["One", "Two"])
-if X5 == "One":
-    X2 = st.slider("Surface area", 686, 808, 720)
-else:
-    X2 = st.slider("Surface area", 514, 661, 540)
-X7 = st.selectbox("Window size:", ["Small", "Medium", "Large"])
-X6 = st.selectbox("Building Orientation:", ["North", "East", "South", "West"])
-
-st.write("")
-st.write("")
-if st.button("Predict"):
-    X1 = -0.00119112 * X2 + 1.5642495965572887
-    X8 = 3  # Example default value for X8
-    
-    if X5 == "One" :
-        X3 = X2 - 441
-        X4 = 220.5
-        X5 = 3.5
-    else:
-        X3 = 0.68571429 * X2 - 78
-        X4 = 110.25
-        X5 = 7
-
-    if X6 == "North":
-        X6 = 2
-    elif X6 == "East":
-        X6 = 3
-    elif X6 == "South":
-        X6 = 4
-    else:
-        X6 = 5
-
-    if X7 == "Small":
-        X7 = 0.1
-    elif X7 == "Medium":
-        X7 = 0.25
-    else:
-        X7 = 0.4
-
-    hpred = heating_model.predict(np.array([[X1,X2,X3,X4,X5,X6,X7,X8]]).astype(np.float64))
-    cpred = cooling_model.predict(np.array([[X1,X2,X3,X4,X5,X6,X7,X8]]).astype(np.float64))
-
-    col1, col2 = st.columns(2)
-    with col1:
-        st.metric(label="Heating Load (kVA)", value=int(hpred[0]))
-    with col2:
-        st.metric(label="Cooling Load (kVA)", value=int(cpred[0]))
-
-    import math
-    # Constants
-    HEATING_PUMP_CAPACITY = 14  # in kWh
-    AC_CAPACITY = 9  # in kWh
-    HEATING_PUMP_COST = 11000  # in €
-    AC_COST = 6000  # in €
-
-    # Predictions from the model
-    # Example predictions, replace with actual predictions from your model
-    heating_load = int(hpred[0]) 
-    cooling_load = int(cpred[0])
-
-    # Calculating the number of heating pumps and ACs needed
-    num_heating_pumps = math.ceil(heating_load / HEATING_PUMP_CAPACITY)
-    num_acs_for_heating = math.ceil(max(0, heating_load - num_heating_pumps * HEATING_PUMP_CAPACITY) / AC_CAPACITY)
-    num_acs_for_cooling = math.ceil(cooling_load / AC_CAPACITY)
-
-    # Total number of ACs needed is the max of ACs needed for heating and cooling
-    total_acs_needed = max(num_acs_for_heating, num_acs_for_cooling)
-
-    # Calculating total costs
-    total_cost = (num_heating_pumps * HEATING_PUMP_COST) + (total_acs_needed * AC_COST)
-
-    # Displaying the results
-    
-    st.write(f"Number of heating pumps needed: {num_heating_pumps}")
-    st.write(f"Total number of additional ACs needed: {total_acs_needed}")
-    st.write(f"Estimated investment needed for covering your cooling and heating given the characteristics of your house: {total_cost:.2f} €")
-
-    # Checking if additional ACs are needed for cooling load
-    if total_acs_needed > num_acs_for_heating:
-        additional_acs_for_cooling = total_acs_needed - num_acs_for_heating
-        st.write(f"Out of the total ACs, {additional_acs_for_cooling} are additionally needed to cover the cooling load.")
-    else:
-        st.write("No additional ACs are needed beyond those required for the heating load.")
+# Starting values; users can change all of them in the app. Sources: README.
+HEATING_SYSTEMS = {
+    "Heat pump": {"energy": "electricity", "efficiency": 3.4},
+    "Gas boiler": {"energy": "gas", "efficiency": 0.9},
+    "Electric heater": {"energy": "electricity", "efficiency": 1.0},
+}
+DEFAULT_PRICES = {"electricity": 0.37, "gas": 0.12}
+DEFAULT_COOLING_EFFICIENCY = 3.0
+COLORS = {"Heating": "#f47230", "Cooling": "#257de0"}
 
 
-    # Costs for energy
-    cost_per_unit = 0.31  # Costs per kWh in Euro
+@st.cache_data
+def get_data():
+    return load_data()
 
-    # Asumed consumption heating based on the usage per m2
-    average_annual_consumption_h = 95 * X2  # Durchschnittlicher Jahresverbrauch in kWh
 
-    # Annual costs for warming pump
-    yearly_heating_bill = average_annual_consumption_h * cost_per_unit
+@st.cache_resource
+def get_models():
+    return train_models(get_data())
 
-    # Ergebnis anzeigen
-    st.write(f"Estimaed anual costs for heating based on your surface area: {yearly_heating_bill:.2f} €")
 
-        # Asumed consumption cooling based on the usage per m2
-    average_annual_consumption_c = 48 * X2  # Durchschnittlicher Jahresverbrauch in kWh
+def euros(value: float) -> str:
+    return f"€{value:,.0f}"
 
-    # Annual costs for AC
-    yearly_cooling_bill = average_annual_consumption_c * cost_per_unit
 
-    # Ergebnis anzeigen
-    st.write(f"Estimaed anual costs for cooling based on your surface area: {yearly_cooling_bill:.2f} €")
+st.set_page_config(page_title="Energy cost predictor", page_icon="🏠")
+st.title("What will heating and cooling your house cost?")
+st.write(
+    "Describe your house and enter your energy prices. A machine learning model "
+    "estimates the yearly demand, and the app turns it into yearly costs."
+)
+st.info(
+    "The model learned from simulated houses in **Athens, Greece**. In a colder place "
+    "such as Germany, heating will cost clearly more and cooling less than shown here. "
+    "Use the app to compare designs, not to plan a budget."
+)
 
+data = get_data()
+
+st.subheader("Your house")
+left, right = st.columns(2)
+with left:
+    floor_area = st.number_input("Floor area (m²)", 30, 500, 120, step=5)
+    storeys = st.selectbox("Number of floors", list(STOREY_HEIGHTS))
+    shapes = building_shapes(data, storeys)
+    compactness = st.select_slider(
+        "Compactness of the building",
+        options=list(shapes.index),
+        help="Higher means less outer surface for the same volume, like a cube. "
+        "Lower means a long or angled building.",
+        key=f"compactness_{storeys}",
+    )
+with right:
+    orientation = st.selectbox("The house faces", list(ORIENTATIONS))
+    window_share = st.selectbox(
+        "Window area as a share of the floor area", list(WINDOW_SHARES), index=2
+    )
+    window_layout = st.selectbox(
+        "Where most windows are",
+        list(WINDOW_LAYOUTS),
+        disabled=WINDOW_SHARES[window_share] == 0,
+    )
+
+st.subheader("Your energy")
+left, right = st.columns(2)
+with left:
+    system = st.selectbox("Heating system", list(HEATING_SYSTEMS))
+    energy = HEATING_SYSTEMS[system]["energy"]
+    heating_efficiency = st.number_input(
+        "Heat per kWh of energy bought",
+        0.5,
+        7.0,
+        HEATING_SYSTEMS[system]["efficiency"],
+        step=0.1,
+        help="A heat pump delivers several kWh of heat per kWh of electricity "
+        "(seasonal performance factor).",
+        key=f"efficiency_{system}",
+    )
+    cooling_efficiency = st.number_input(
+        "Cooling per kWh of electricity",
+        1.0,
+        10.0,
+        DEFAULT_COOLING_EFFICIENCY,
+        step=0.1,
+    )
+with right:
+    electricity_price = st.number_input(
+        "Electricity price (€ per kWh)",
+        0.0,
+        2.0,
+        DEFAULT_PRICES["electricity"],
+        step=0.01,
+    )
+    gas_price = st.number_input(
+        "Gas price (€ per kWh)",
+        0.0,
+        2.0,
+        DEFAULT_PRICES["gas"],
+        step=0.01,
+        disabled=energy != "gas",
+    )
+
+heating_price = gas_price if energy == "gas" else electricity_price
+
+
+def costs_for(share: str):
+    demand = predict_demand(
+        get_models(), shapes.loc[compactness], orientation, share, window_layout
+    )
+    heating = yearly_cost(demand.heating, floor_area, heating_efficiency, heating_price)
+    cooling = yearly_cost(
+        demand.cooling, floor_area, cooling_efficiency, electricity_price
+    )
+    return demand, heating, cooling
+
+
+demand, heating_cost, cooling_cost = costs_for(window_share)
+
+st.subheader("Estimated cost per year")
+total_col, heating_col, cooling_col = st.columns(3)
+total_col.metric("Total", euros(heating_cost + cooling_cost))
+heating_col.metric("Heating", euros(heating_cost))
+cooling_col.metric("Cooling", euros(cooling_cost))
+st.caption(
+    f"Predicted demand: {demand.heating:.1f} kWh/m² for heating and "
+    f"{demand.cooling:.1f} kWh/m² for cooling. For {floor_area} m² that is "
+    f"{demand.heating * floor_area:,.0f} kWh of heat and "
+    f"{demand.cooling * floor_area:,.0f} kWh of cooling per year."
+)
+
+st.subheader("How window size changes the cost")
+rows = []
+for share in WINDOW_SHARES:
+    _, heating, cooling = costs_for(share)
+    rows.append({"Windows": share, "Use": "Heating", "Cost": heating})
+    rows.append({"Windows": share, "Use": "Cooling", "Cost": cooling})
+comparison = pd.DataFrame(rows)
+chart = (
+    alt.Chart(comparison)
+    .mark_bar(size=22, cornerRadiusEnd=4)
+    .encode(
+        y=alt.Y("Windows:N", sort=list(WINDOW_SHARES), title="Window share"),
+        yOffset=alt.YOffset("Use:N", sort=list(COLORS)),
+        x=alt.X("Cost:Q", title="€ per year", axis=alt.Axis(tickCount=5)),
+        color=alt.Color(
+            "Use:N",
+            sort=list(COLORS),
+            scale=alt.Scale(domain=list(COLORS), range=list(COLORS.values())),
+            legend=alt.Legend(orient="top", title=None),
+        ),
+        tooltip=[
+            "Windows",
+            "Use",
+            alt.Tooltip("Cost:Q", format=",.0f", title="€ per year"),
+        ],
+    )
+    .properties(height=alt.Step(26))
+)
+st.altair_chart(chart)
+with st.expander("Show as table"):
+    table = comparison.pivot(index="Windows", columns="Use", values="Cost")
+    table = table.loc[list(WINDOW_SHARES), list(COLORS)]
+    table["Total"] = table.sum(axis=1)
+    st.dataframe(table.style.format("€{:,.0f}"))
+
+with st.expander("How this is calculated, and its limits"):
+    st.markdown(
+        """
+**Cost = predicted demand × floor area ÷ efficiency × energy price**
+
+- The model knows 12 building shapes, all simulated with the same volume, the same
+  insulation and seven residents. Your own insulation and habits are not considered.
+- The study does not state the unit of its results. This app reads them as kWh per m²
+  of floor area and year.
+- Hot water, household electricity, basic charges and purchase costs are not included.
+
+Data: Tsanas & Xifara (2012), [Energy Efficiency](https://doi.org/10.24432/C51307),
+UCI Machine Learning Repository, CC BY 4.0.
+"""
+    )
